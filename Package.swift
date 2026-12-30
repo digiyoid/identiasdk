@@ -16,8 +16,8 @@ let package = Package(
         .binaryTarget(
             name: "DigiyoSwiftPackage",
             url:
-                "https://github.com/digiyoid/identiasdk/releases/download/v2.10.0/DigiyoSwiftPackage.xcframework.zip",
-            checksum: "347f17d35d36ae799402751681d728fff80b760675bb8478b2bdad274029b177"
+                "https://github.com/digiyoid/identiasdk/releases/download/v2.11.0/DigiyoSwiftPackage.xcframework.zip",
+            checksum: "87713dd60333956a68fc9f5378b57f631bd4d03e817d2dd537df4666610fc199"
         )
     ]
 )

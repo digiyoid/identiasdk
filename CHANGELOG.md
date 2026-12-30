@@ -15,6 +15,58 @@ resuelve Swift Package Manager, y en **Android** a los artefactos `com.roshka:di
 
 ---
 
+## [2.11.0] — 2026-12-30
+
+Una forma nueva de integrar: **tu servidor crea el DIA y la app lo continúa**. Además, `createDia`
+acepta el número de documento y hay un método para saber cuándo terminó el procesamiento.
+
+Es **MENOR**: ninguna firma existente cambia. **Si ya integrás con `createDia`, actualizá la versión y
+no toques nada más**: tu flujo funciona igual que en la 2.10.0. Lo nuevo es optativo.
+
+### Agregado
+
+- **DIA creado por tu servidor.** Tu backend crea el DIA y le pasa el `dia_id` a la app, que lo continúa
+  con [`getDia`](README.md#getdia) en lugar de `createDia`. La app usa una key de permisos limitados: no
+  puede crear DIAs ni leer resultados. Ver
+  [DIA creado por tu servidor](README.md#dia-creado-por-tu-servidor).
+
+- **`createDia` acepta `idNumber`, optativo.** Permite validar el número de documento antes de que la
+  persona empiece las capturas. Es una sobrecarga nueva: las llamadas que ya tenés siguen compilando.
+  Ver [Enviar el número de documento](README.md#enviar-el-número-de-documento-desde-2110).
+
+- **`waitForCompletion`** — espera a que termine el procesamiento después del commit y avisa una sola vez,
+  sin que tengas que consultar en un bucle. Avisa que **terminó**, no que fue aprobado. Ver
+  [waitForCompletion](README.md#waitforcompletion).
+
+### Corregido
+
+- **La cámara quedaba encendida después de la captura (solo iOS).** Dentro de una navegación, el
+  indicador verde del sistema seguía prendido durante la vista previa y la subida. Ahora la cámara se
+  apaga cuando su pantalla deja de verse y vuelve a encenderse si la persona regresa. Vale para
+  documento, selfie y video.
+
+- **El desafío en pantalla es siempre el del DIA en curso.** Si el DIA todavía no se terminó de cargar,
+  las cámaras de selfie y video muestran un aviso y llaman a `onClose`.
+
+- **Una respuesta de `getDia` que llega tarde ya no reemplaza al DIA actual**, si mientras tanto se creó o
+  se pidió otro.
+
+- **`sendImage` con sub-workflow informa el error real.** Antes, si fallaba la consulta del sub-workflow,
+  llegaba "Error inesperado" sin código.
+
+- **Menos datos personales en los registros de diagnóstico del SDK.**
+
+### Notas para quien integra
+
+- **No requiere cambios de código** si seguís usando `createDia`.
+- La versión mínima de iOS y el `minSdk` de Android no cambian.
+- Si adoptás el flujo con tu servidor y tenés un proxy o un WAF que filtra headers, permití `X-device-id`
+  en todos los pedidos de la app, no sólo en las capturas.
+- La documentación de `verifyTasksAndCommit` nombraba mal su tercer callback. El correcto es
+  **`onTaskNotCompleted`**; el SDK no cambió.
+
+---
+
 ## [2.10.0] — 2026-11-03
 
 Atestación del dispositivo reescrita, una variante Android para apps que siguen en **Ktor 2**, y

@@ -25,6 +25,7 @@ Este SDK emplea inteligencia artificial para la detección precisa y eficiente d
 ### [Configuración e inicialización](#configuración-e-inicialización)
 ### [Métodos principales](#métodos-principales)
 - [createDia](#createdia)
+- [DIA creado por tu servidor](#dia-creado-por-tu-servidor)
 - [getDia](#getdia)
 - [cancelDia](#canceldia)
 - [sendImage](#sendimage)
@@ -36,6 +37,7 @@ Este SDK emplea inteligencia artificial para la detección precisa y eficiente d
 - [getInData](#getindata)
 - [commitDia](#commitdia)
 - [verifyTasksAndCommit](#verifytasksandcommit)
+- [waitForCompletion](#waitforcompletion)
 - [checkEnrollment](#checkenrollment)
 - [getSubWorkflow](#getsubworkflow)
 - [sendImage (SubWorkflow automático)](#sendimage-con-subworkflow-automático)
@@ -45,6 +47,7 @@ Este SDK emplea inteligencia artificial para la detección precisa y eficiente d
 - [CameraAvailability](#cameraavailability)
 - [DigiYoConfig](#digiyoconfig)
 - [DiaModel](#diamodel)
+- [DiaStatusModel](#diastatusmodel)
 - [ErrorCodeModel](#errorcodemodel)
 - [InDataEntryModel](#indataentrymodel)
 - [DataRequireModel](#datarequiremodel)
@@ -115,8 +118,8 @@ Este SDK emplea inteligencia artificial para la detección precisa y eficiente d
 El SDK requiere un mínimo de **API 24**. Para instalar la librería en una aplicación Android, agrega la siguiente dependencia en el archivo `build.gradle` o `build.gradle.kts` de tu módulo App:
 
 ```groovy
-implementation "com.roshka:digiyocore:2.10.0"
-implementation "com.roshka:digiyo:2.10.0"
+implementation "com.roshka:digiyocore:2.11.0"
+implementation "com.roshka:digiyo:2.11.0"
 ```
 
 > Ver el historial de versiones y los cambios de cada una en [CHANGELOG.md](CHANGELOG.md).
@@ -127,8 +130,8 @@ Desde la **2.10.0** hay una variante publicada para apps Android que todavía de
 Se declara igual, con el sufijo `-ktor2` en el número:
 
 ```groovy
-implementation "com.roshka:digiyocore:2.10.0-ktor2"
-implementation "com.roshka:digiyo:2.10.0-ktor2"
+implementation "com.roshka:digiyocore:2.11.0-ktor2"
+implementation "com.roshka:digiyo:2.11.0-ktor2"
 ```
 
 Ktor 2 y Ktor 3 no son compatibles en binario, y Ktor aparece en la API pública del core, así que
@@ -142,7 +145,7 @@ Tres cosas que conviene saber antes de elegirla:
 - **No mezcles las dos.** Los dos módulos, `digiyo` y `digiyocore`, tienen que llevar el mismo
   sufijo.
 
-El SDK reporta al backend la versión con el sufijo (`2.10.0-ktor2`), así que en los registros se
+El SDK reporta al backend la versión con el sufijo (`2.11.0-ktor2`), así que en los registros se
 distingue cuál de las dos está corriendo.
 
 En el `build.gradle` (`settings.gradle` o `settings.gradle.kts`) del proyecto, se configura el repositorio Maven apuntando a GithubPackages de la siguiente manera:
@@ -178,6 +181,10 @@ export GITHUB_PAT="tu Personal Access Token"
 
 **Nota**: Maven Registry en Github Packages necesita autenticación para acceder a la lista de paquetes incluso cuando son públicos, por ello, el Username y un Personal Access Token de Github son necesarios.
 Se recomienda definir ambos como variables de entorno.
+
+Si Gradle falla con `Received status code 401 from server: Unauthorized`, faltan esas credenciales o el
+token venció. Tiene que ser un token **classic** con permiso `read:packages`. Cada desarrollador usa el
+suyo: no lo subas al repositorio de tu app ni lo compartas.
 
 ___
 
@@ -414,7 +421,7 @@ capturar y subir también siguen su curso normal. No hace falta ninguna contenci
 
 El registro de la clave ocurre **una sola vez por dispositivo**, y no agrega espera a ninguna subida.
 Desde la **2.10.0** lo dispara el primer `createDia` —antes ocurría al arrancar la app— y corre en
-segundo plano: el `createDia` no espera por él. Si monitoreás el tráfico vas a ver ese intercambio
+segundo plano: el `createDia` no espera por él. Si el DIA lo creó tu servidor, lo dispara `getDia`. Si monitoreás el tráfico vas a ver ese intercambio
 junto al primer `createDia` de la sesión, no al inicio de la app.
 
 El cambio es para que el registro ocurra cuando el SDK ya tiene todo lo que necesita, y para que una
@@ -568,8 +575,101 @@ digiyoSdk.createDia(
 - **`diaType`** (*String*): Tipo de DIA, por ejemplo: "standard-validation-sdk".
 - **`latitude`** (*String?*): Latitud opcional para geolocalización.
 - **`longitude`** (*String?*): Longitud opcional para geolocalización.
+- **`idNumber`** (*String?*, desde 2.11.0): Número de documento, opcional. Ver abajo.
 - **`onSuccess`** (*Callback*): Función invocada en caso de éxito.
 - **`onError`** (*Callback*): Función invocada en caso de error.
+
+#### Enviar el número de documento (desde 2.11.0)
+
+Es optativo, salvo que tu `diaType` lo exija. Permite validarlo antes de que la persona empiece las
+capturas:
+
+```kotlin
+digiyoSdk.createDia(
+    diaType = "standard-validation-sdk",
+    idNumber = "1234567",
+    onSuccess = { dia -> },
+    onError = { error -> /* ver la tabla */ }
+)
+```
+
+```swift
+digiyoSdk.createDia(
+    diaType: "standard-validation-sdk", latitude: nil, longitude: nil, idNumber: "1234567"
+) { dia in
+} onError: { error in
+    // Ver la tabla
+}
+```
+
+| `error.code` | Qué pasó |
+|---|---|
+| `400` | El formato es inválido, o el `diaType` exige el número y no se mandó |
+| `403` | No quedan reintentos para ese documento, o tu key no puede crear ese DIA. El motivo viene en `detail` |
+| `422` | El `diaType` es de validación y ese documento no tiene un enrolamiento previo |
+
+En Kotlin, usá los nombres de los parámetros: `idNumber` va después de `latitude` y `longitude`.
+
+---
+
+### DIA creado por tu servidor
+
+Desde la **2.11.0**, tu backend puede crear el DIA y la app continuarlo. Sirve para que la app nunca tenga
+permisos para crear DIAs ni para leer resultados. Es optativo: la integración con `createDia` sigue
+soportada y no cambia.
+
+| Key | Dónde va | Para qué |
+|---|---|---|
+| La de siempre | App | Flujo con `createDia` |
+| `device` | App | Este flujo: capturas y commit de un DIA que ya existe |
+| `server` | **Sólo en tu backend** | Este flujo: crear el DIA y leer el resultado |
+
+> **La key `server` nunca va en la app**, ni en su código, ni en su configuración, ni en el repositorio.
+> Todo lo que viaja dentro de una app publicada se puede extraer.
+
+Pedí las dos keys y la documentación de la API para tu backend al equipo de Digiyo, por el canal que ya
+usás para tu integración.
+
+**El orden:**
+
+1. Tu backend crea el DIA y le pasa el `dia_id` a la app.
+2. La app inicializa el SDK con la key `device` y llama a `getDia`, **no** a `createDia`.
+3. Recién en el `onSuccess` abre las cámaras y sube las capturas, igual que siempre.
+4. Al final llama a `verifyTasksAndCommit` y después a [waitForCompletion](#waitforcompletion).
+5. La app le pide el resultado a tu backend.
+
+```kotlin
+digiyoSdk.getDia(
+    diaId = diaIdDeTuServidor,
+    onSuccess = { dia -> /* recién acá: abrir cámaras y subir capturas */ },
+    onError = { error -> /* si error.code == "403": pedirle un DIA nuevo a tu servidor */ }
+)
+```
+
+```swift
+digiyoSdk.getDia(diaId: diaIdDeTuServidor) { dia in
+    // Recién acá: abrir cámaras y subir capturas
+} onError: { error in
+    // Si error.code == "403": pedirle un DIA nuevo a tu servidor
+}
+```
+
+**Tené en cuenta:**
+
+- Si `getDia` no terminó o falló, las cámaras de selfie y video muestran un aviso y llaman a `onClose`.
+- El SDK envía `ADDITIONAL_INFO` por su cuenta, justo antes del commit. No lo mandes vos con
+  `sendJsonData`. Si el `diaType` lo exige y no se pudo enviar, el commit no sale y el error llega por
+  `onError`: podés volver a llamar.
+- Protegé los endpoints de tu backend con la sesión del usuario, para que cada persona sólo pueda crear y
+  consultar sus propios DIAs.
+
+**Errores `403` en este flujo**
+
+| Dónde | Qué hacer |
+|---|---|
+| `getDia` inicial, capturas o commit | Ese DIA ya no se puede usar desde la app: pedirle uno nuevo a tu servidor |
+| `getDia` después del commit | Es lo esperado: usar `waitForCompletion` y pedirle el resultado a tu backend |
+| `checkEnrollment`, `getSubWorkflow` | No están disponibles con la key `device`: resolverlo desde tu backend |
 
 ---
 
@@ -613,6 +713,7 @@ digiyoSdk.getDia(diaId: digiyoSdk.getSavedDia()?.diaId ?? "") { [weak self] res 
 **Notas**
 
 - Este método debe llamarse periódicamente (por ejemplo, cada segundo) hasta que el estado deje de ser "STARTED" o "PENDING".
+- Si el DIA lo creó tu servidor, se usa distinto: ver [DIA creado por tu servidor](#dia-creado-por-tu-servidor).
 
 - Los siguientes campos dentro del objeto 'ResultModel' estarán disponibles en Camel Case dentro de la respuesta:
 
@@ -1189,7 +1290,7 @@ digiyoSdk.verifyTasksAndCommit(
     onError = {
         // Error
     },
-    onTasksNotCompleted = { tasks ->
+    onTaskNotCompleted = { tasks ->
         // Retorna la lista de inDataName que no pudieron ser enviados en forma asíncrona
     }
 )
@@ -1202,7 +1303,7 @@ digiyoSdk.verifyTasksAndCommit(diaId: digiyoSdk.getSavedDia()?.diaId ?? "") { st
     // Success
 } onError: { error in
     // Error
-} onTasksNotCompleted: { tasks in
+} onTaskNotCompleted: { tasks in
     // Retorna la lista de inDataName que no pudieron ser enviados en forma asíncrona
 }
 ```
@@ -1210,6 +1311,49 @@ digiyoSdk.verifyTasksAndCommit(diaId: digiyoSdk.getSavedDia()?.diaId ?? "") { st
 **Parámetros**
 
 - **`diaId`** (*String*): ID del DIA que se desea procesar.
+
+---
+
+### waitForCompletion
+
+Espera a que termine el procesamiento del DIA (desde 2.11.0). Se llama después del `onSuccess` del commit y
+avisa una sola vez. Espera hasta 3 minutos.
+
+#### Android
+
+```kotlin
+digiyoSdk.waitForCompletion(
+    diaId = diaId,
+    onCompleted = { status ->
+        // Terminó: pedirle el resultado a tu backend
+    },
+    onError = { error ->
+        // "COMPLETION_TIMEOUT": sigue en proceso, no es un rechazo
+    }
+)
+```
+
+#### iOS
+
+```swift
+digiyoSdk.waitForCompletion(diaId: diaId) { status in
+    // Terminó: pedirle el resultado a tu backend
+} onError: { error in
+    // "COMPLETION_TIMEOUT": sigue en proceso, no es un rechazo
+}
+```
+
+**Parámetros**
+
+- **`diaId`** (*String*): ID del DIA ya enviado con el commit.
+- **`onCompleted`** (*Callback*): Recibe un [DiaStatusModel](#diastatusmodel) cuando terminó.
+- **`onError`** (*Callback*): Función invocada en caso de error.
+
+> **Terminado no es aprobado.** También llega con un rechazo o con un DIA en revisión. No muestres una
+> pantalla de éxito sólo con este aviso: el resultado lo tiene tu backend o, si usás `createDia`,
+> [getDia](#getdia).
+
+Un corte de red momentáneo no interrumpe la espera. Ante `COMPLETION_TIMEOUT` podés volver a llamar.
 
 ---
 
@@ -1471,6 +1615,13 @@ Representa el estado completo de un proceso de Documento de Identificación y Au
 - **`errorCodes`** (*List<Int>?*): **Obsoleta desde 2.9.0.** Los códigos en crudo, en el orden de la API. Se mantiene por compatibilidad con la 2.8.0 y se retira en la próxima MAYOR; usá `errorDetails`.
 - **`primaryError`** (*ErrorCodeModel?*): La causa raíz del rechazo, ya resuelta a texto (desde 2.9.0). Es el primer código que mandó la API. `null` si el DIA no trae ninguno. Ver [getDia](#getdia).
 - **`errorDetails`** (*List<ErrorCodeModel>*): Todos los códigos resueltos, en el mismo orden en que vinieron de la API (desde 2.9.0). Lista vacía si no hay ninguno.
+
+---
+
+### DiaStatusModel
+Dice si el procesamiento de un DIA terminó (desde 2.11.0). Lo entrega [waitForCompletion](#waitforcompletion).
+- **`isFinal`** (*Boolean*): `true` cuando el estado ya no cambia. **No significa aprobado.**
+- **`outcome`** (*String?*): `decided`, `failed` (falla técnica) o `canceled`. `null` si no se informa.
 
 ---
 
